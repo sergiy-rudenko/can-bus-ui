@@ -6,11 +6,18 @@ automotive-cockpit interface. Everything runs in your browser — **no backend, 
 uploads, nothing leaves your machine.**
 
 > ⚠️ **Disclaimer — read this first.** This vehicle uses proprietary JLR CAN
-> messages, not standard OBD-II PIDs, and there is **no public DBC**. Every
-> signal decoding in this app is an **unofficial educated guess** derived by
-> reverse-engineering which bytes move and how. Do **not** rely on any value for
-> diagnostics, tuning, or safety decisions. Signals that can't be confidently
-> mapped are shown as **"unmapped"** rather than faked.
+> messages, not standard OBD-II PIDs, and there is **no public DBC**. This app
+> ships **zero confirmed signal mappings**. It will not invent values: anything
+> not behavior-verified reads **"—"**. Do **not** rely on any number for
+> diagnostics, tuning, or safety decisions.
+>
+> The bundled `sample-data/lr4_sample.log` was captured **engine-off**
+> (ignition/accessory only), so it contains **no RPM, coolant, or throttle
+> data**. An earlier version of this app seeded those as guesses and showed a
+> fake "~3876 RPM" — that was a rolling **counter** being decoded as a 16-bit
+> value. The app now classifies each ID by behavior (counter vs. candidate vs.
+> static) instead of trusting seeded guesses, and surfaces an engine-off banner
+> when powertrain data isn't present.
 
 ## Screenshots
 
@@ -29,16 +36,22 @@ uploads, nothing leaves your machine.**
 - Smooth radial gauges (rendered with `requestAnimationFrame` needle damping),
   linear bars for temps/percentages, and big numeric readouts.
 - Per-signal full-log traces with a live replay cursor.
-- A **"guessed"** badge on every signal; unmapped signals read `—`.
+- A **category** badge on every signal (counter / candidate / named / unmapped);
+  **unmapped signals read `—`** and never compute a number.
+- An **engine-off banner** when no powertrain data is present in the log.
 - **Signal Editor** — edit any mapping in a table and watch the gauges change.
 
 ### Analyzer — reverse-engineering toolkit
 
-- **ID inventory**: every arbitration ID with count, frequency (Hz), payload
-  length, and an 8-cell **per-byte volatility** heatmap (the key tool for
-  spotting signals). Sortable; filterable.
-- **Byte timelines**: small-multiples line chart of every byte over time, plus a
-  hex matrix that **glows on changed nibbles**.
+- **Behavior classifier**: every ID is labeled **CANDIDATE** (genuinely dynamic),
+  **COUNTER** (a sequence clock, not a sensor), or **STATIC** (config/enum), by
+  analyzing each byte's uniqueness and monotonicity. This is what tells RPM apart
+  from a rolling counter. See [`src/lib/classify.ts`](src/lib/classify.ts).
+- **ID inventory**: count, frequency (Hz), a class badge, and an 8-cell **per-byte
+  volatility** heatmap tinted by byte kind (counter = cyan, dynamic = amber).
+  Sort/filter by class; **CANDIDATEs surface first**.
+- **Byte timelines**: small-multiples line chart of every byte over time (colored
+  by kind), plus a hex matrix that **glows on changed nibbles**.
 - **Frame stream**: multi-select ID filter, hex/ID search, and a "follow replay
   cursor" mode that ties the raw stream to the Dashboard timeline.
 - **Bit/byte inspector**: pick a byte range, endianness, scale & offset, preview
@@ -70,31 +83,54 @@ Files up to ~450k lines / ~25 MB are parsed in a **Web Worker** using columnar
 typed arrays, so the UI never blocks; a progress bar shows parse status. Charts
 downsample (min/max bucketing) so hundreds of thousands of points stay smooth.
 
-## Editing signal mappings
+## Signal mappings
 
-Default guesses live in [`src/signals.ts`](src/signals.ts). Each entry:
+Signal defs live in [`src/signals.ts`](src/signals.ts). Each entry:
 
 ```ts
-{ id, name, byteOffset, length, byteOrder, scale, offset, unit, min, max, guessed, display }
+{ id, name, byteOffset, length, byteOrder, scale, offset, unit, min, max, category, display }
 ```
 
-`raw * scale + offset` = engineering value. Set `guessed: false` to mark a signal
-**unmapped** (the dashboard won't fabricate a value). Edit the file directly, use
-the in-app **Signal Editor**, or build one interactively in the Analyzer's
-inspector and **Save as signal**.
+`raw * scale + offset` = engineering value. `category` controls honesty:
 
-The starter guesses (all corrigible) are based on the sample log:
-
-| ID  | Guess | Basis |
+| category | meaning | dashboard shows |
 | --- | --- | --- |
-| `295` | Engine RPM | bytes 1–2 ramp together |
-| `20B` | Vehicle speed | mid field moves |
-| `24B` | Coolant temp | byte 0 ≈ `0xC8` → plausible °C |
-| `280` | Throttle / pedal | byte 2 swings fast |
-| `217` | Steering angle | byte 1 active |
-| `293` | Rolling counter | byte 1 increments — a decode sanity check |
-| `257` | Counter B | bytes increment in lockstep |
-| `2A6` | Boost pressure | **left unmapped** (semantics unknown) |
+| `unmapped` | semantics unknown | **`—` (never a number)** |
+| `counter` | verified sequence counter — real, but not a sensor | the value |
+| `candidate` | genuinely dynamic, meaning unconfirmed | the value |
+| `named` | confirmed physical signal (you confirm these) | the value |
+
+What ships by default — **no powertrain guesses**:
+
+| ID(s) | Status | Notes |
+| --- | --- | --- |
+| ~~`295` RPM~~, ~~`24B` coolant~~, ~~`280` throttle~~, ~~`217` steering~~ | **removed — false guess (log was engine-off)** | `295` was a counter misread as RPM |
+| `293`, `257` | **verified counters** | 0–14 sequence clocks; proof the decoder works |
+| `400`, `407`, `405`, `280`, `217`, `20B`, `34A` | **unnamed CANDIDATEs** | genuinely dynamic; investigate in the Analyzer |
+| RPM / speed / coolant / throttle / steering | **unmapped gauges** | kept on the dashboard reading `—` to show they're absent |
+
+Edit the file directly, use the in-app **Signal Editor** (set any signal to
+`unmapped` to make it read `—`), or build one in the Analyzer's inspector and
+**Save as signal**.
+
+## How to actually decode a signal
+
+There's no DBC, so you decode by **correlation**, not guessing:
+
+1. **Capture with a known action.** Log while doing one thing — blip the throttle,
+   turn the wheel lock-to-lock, let coolant warm up. Note roughly when.
+2. **Find what moved.** In the Analyzer, sort the ID inventory by class — start
+   with **CANDIDATEs**, ignore COUNTERs (they tick regardless of what you do) and
+   STATIC frames. The per-byte volatility heatmap shows which byte changed.
+3. **Open its byte timelines.** Confirm the shape matches your action (a throttle
+   blip looks like a spike; steering looks like a ramp back and forth). Counters
+   look like a sawtooth and move even when the car is idle — that's the tell.
+4. **Fit scale/offset in the inspector.** Pick the byte range and endianness,
+   then adjust `scale`/`offset` until the engineering value matches reality
+   (e.g. 0–100 % throttle). **Save as signal** → it appears on the Dashboard.
+5. **Cross-check.** A real signal correlates with the action _every_ time and
+   sits in a sane range. If it only "looks right" once, it's probably a counter
+   or coincidence — leave it `unmapped`.
 
 ## Tech
 
