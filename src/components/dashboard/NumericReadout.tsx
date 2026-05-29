@@ -1,21 +1,20 @@
+import type { SignalCategory } from '../../types'
+import { CategoryBadge } from '../CategoryBadge'
+
 interface Props {
   value: number | null
   unit: string
   label: string
-  guessed: boolean
+  category: SignalCategory
 }
 
-export function NumericReadout({ value, unit, label, guessed }: Props) {
+export function NumericReadout({ value, unit, label, category }: Props) {
   const isUnmapped = value === null
   return (
     <div className="gauge numeric">
       <div className="gauge-label">
         {label}
-        {guessed ? (
-          <span className="badge">guessed</span>
-        ) : (
-          <span className="badge muted">unmapped</span>
-        )}
+        <CategoryBadge category={category} />
       </div>
       <div className="numeric-value mono">
         {isUnmapped ? '—' : Number.isInteger(value) ? value : value.toFixed(2)}

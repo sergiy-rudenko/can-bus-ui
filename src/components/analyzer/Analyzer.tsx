@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useStore } from '../../store'
+import { candidateRank } from '../../lib/classify'
 import { IdInventory } from './IdInventory'
 import { ByteTimeline } from './ByteTimeline'
 import { ByteInspector } from './ByteInspector'
@@ -7,7 +8,21 @@ import { LiveFilter } from './LiveFilter'
 
 export function Analyzer() {
   const stats = useStore((s) => s.stats)
-  const [selected, setSelected] = useState<number | null>(stats[0]?.id ?? null)
+  const classification = useStore((s) => s.classification)
+  // default to the strongest CANDIDATE (most worth investigating)
+  const topCandidate = useMemo(() => {
+    let best: number | null = null
+    let bestRank = -Infinity
+    for (const c of classification.values()) {
+      const r = candidateRank(c)
+      if (r > bestRank) {
+        bestRank = r
+        best = c.id
+      }
+    }
+    return best
+  }, [classification])
+  const [selected, setSelected] = useState<number | null>(topCandidate ?? stats[0]?.id ?? null)
   const [filterIds, setFilterIds] = useState<Set<number>>(new Set())
 
   const toggleId = (id: number) =>

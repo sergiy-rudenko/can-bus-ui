@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../../store'
 import { valueAt } from '../../lib/decode'
+import { isDecodable } from '../../types'
 import { RadialGauge } from './RadialGauge'
 import { LinearBar } from './LinearBar'
 import { NumericReadout } from './NumericReadout'
 import { Timeline } from './Timeline'
 import { SignalEditor } from './SignalEditor'
+import { EngineOffBanner } from './EngineOffBanner'
 import { LineChart } from '../charts/LineChart'
 
 export function Dashboard() {
@@ -15,12 +17,13 @@ export function Dashboard() {
   const log = useStore((s) => s.log)
   const [editing, setEditing] = useState(false)
 
-  // resolve each signal's current value at the cursor
+  // Resolve each signal's value at the cursor. UNMAPPED signals never decode —
+  // they stay null and render '—'. We never compute a number for them.
   const values = useMemo(
     () =>
       signals.map((s, i) => {
         const ser = series[i]
-        if (!s.guessed || !ser || ser.count === 0) return null
+        if (!isDecodable(s.category) || !ser || ser.count === 0) return null
         return valueAt(ser, cursorT)
       }),
     [signals, series, cursorT],
@@ -41,12 +44,14 @@ export function Dashboard() {
       <div className="dash-bar">
         <h2 className="dash-title">Digital Cockpit</h2>
         <div className="dash-bar-right">
-          <span className="badge muted">all values guessed</span>
+          <span className="badge muted">no values are fabricated · unmapped = —</span>
           <button className="btn" onClick={() => setEditing(true)}>
             ✎ Signal Editor
           </button>
         </div>
       </div>
+
+      <EngineOffBanner />
 
       <section className="dash-radials">
         {radial.map(({ s, i }) => (
@@ -57,7 +62,7 @@ export function Dashboard() {
               max={s.max}
               unit={s.unit}
               label={s.name}
-              guessed={s.guessed}
+              category={s.category}
             />
           </div>
         ))}
@@ -77,7 +82,7 @@ export function Dashboard() {
                 max={s.max}
                 unit={s.unit}
                 label={s.name}
-                guessed={s.guessed}
+                category={s.category}
               />
             </div>
           ))}
@@ -93,7 +98,7 @@ export function Dashboard() {
                 value={values[i]}
                 unit={s.unit}
                 label={s.name}
-                guessed={s.guessed}
+                category={s.category}
               />
             ))}
             {numerics.length === 0 && <div className="dash-empty">None.</div>}
@@ -101,12 +106,12 @@ export function Dashboard() {
         </section>
       </div>
 
-      {/* sparkline strip: full series with replay cursor */}
+      {/* sparkline strip: full series with replay cursor (decodable signals only) */}
       <section className="dash-spark panel">
         <div className="label dash-section-label">Signal traces (full log)</div>
         <div className="spark-grid">
           {signals.map((s, i) =>
-            s.guessed && series[i] && series[i].count > 0 ? (
+            isDecodable(s.category) && series[i] && series[i].count > 0 ? (
               <div key={i} className="spark-cell">
                 <div className="spark-head">
                   <span>{s.name}</span>
@@ -125,6 +130,12 @@ export function Dashboard() {
                 />
               </div>
             ) : null,
+          )}
+          {signals.every((s, i) => !(isDecodable(s.category) && series[i]?.count)) && (
+            <div className="dash-empty">
+              No decodable signals yet — only unmapped gauges. Use the Analyzer to
+              find candidates.
+            </div>
           )}
         </div>
       </section>

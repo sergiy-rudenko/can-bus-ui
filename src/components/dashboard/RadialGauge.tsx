@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import type { SignalCategory } from '../../types'
+import { CategoryBadge } from '../CategoryBadge'
 
 interface Props {
   value: number | null
@@ -6,7 +8,7 @@ interface Props {
   max: number
   unit: string
   label: string
-  guessed: boolean
+  category: SignalCategory
   redlineFrac?: number // 0..1, where the red zone begins
   size?: number
 }
@@ -24,7 +26,7 @@ export function RadialGauge({
   max,
   unit,
   label,
-  guessed,
+  category,
   redlineFrac = 0.85,
   size = 200,
 }: Props) {
@@ -167,13 +169,7 @@ export function RadialGauge({
       </div>
       <div className="gauge-label">
         {label}
-        {guessed ? (
-          <span className="badge" title="Unofficial reverse-engineered guess">
-            guessed
-          </span>
-        ) : (
-          <span className="badge muted">unmapped</span>
-        )}
+        <CategoryBadge category={category} />
       </div>
     </div>
   )

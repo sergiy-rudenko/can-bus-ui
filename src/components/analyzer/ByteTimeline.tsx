@@ -7,7 +7,9 @@ import { LineChart } from '../charts/LineChart'
 export function ByteTimeline({ id }: { id: number }) {
   const log = useStore((s) => s.log)
   const stats = useStore((s) => s.stats)
+  const classification = useStore((s) => s.classification)
   const stat = stats.find((s) => s.id === id)
+  const cls = classification.get(id)
 
   const seriesByByte = useMemo(() => {
     if (!log) return []
@@ -47,22 +49,20 @@ export function ByteTimeline({ id }: { id: number }) {
       <div className="bt-grid">
         {seriesByByte.map((ser, b) => {
           const flat = ser.minV === ser.maxV
+          const kind = cls?.bytes[b]?.kind ?? (flat ? 'static' : 'dynamic')
+          const color =
+            kind === 'dynamic'
+              ? 'var(--accent)'
+              : kind === 'counter'
+                ? 'var(--cool)'
+                : 'var(--text-faint)'
           return (
             <div key={b} className={`bt-cell ${flat ? 'flat' : ''}`}>
               <div className="bt-cell-head">
                 <span className="mono">byte {b}</span>
-                <span className="mono bt-range">
-                  {ser.minV}–{ser.maxV}
-                </span>
+                <span className={`bt-kind kind-${kind}`}>{kind}</span>
               </div>
-              <LineChart
-                series={ser}
-                height={56}
-                yMin={0}
-                yMax={255}
-                fill={false}
-                color={flat ? 'var(--text-faint)' : 'var(--cool)'}
-              />
+              <LineChart series={ser} height={56} yMin={0} yMax={255} fill={false} color={color} />
             </div>
           )
         })}

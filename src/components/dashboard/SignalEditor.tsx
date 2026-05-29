@@ -1,5 +1,5 @@
 import { useStore } from '../../store'
-import type { ByteOrder, SignalDef } from '../../types'
+import type { ByteOrder, SignalCategory, SignalDef } from '../../types'
 
 function NumField({
   value,
@@ -43,7 +43,7 @@ export function SignalEditor({ onClose }: { onClose: () => void }) {
     unit: '',
     min: 0,
     max: 255,
-    guessed: true,
+    category: 'candidate',
     display: 'numeric',
   }
 
@@ -53,7 +53,8 @@ export function SignalEditor({ onClose }: { onClose: () => void }) {
         <div className="editor-head">
           <h3>Signal Editor</h3>
           <span className="editor-note">
-            All mappings are <strong>guesses</strong>. Edit and watch the gauges
+            Set a signal's category to <strong>unmapped</strong> and it reads{' '}
+            <code>—</code> — it won't fabricate a value. Edit and watch the gauges
             update live.
           </span>
           <button className="btn" onClick={onClose}>
@@ -76,7 +77,7 @@ export function SignalEditor({ onClose }: { onClose: () => void }) {
                 <th>Min</th>
                 <th>Max</th>
                 <th>Display</th>
-                <th>Mapped</th>
+                <th>Category</th>
                 <th></th>
               </tr>
             </thead>
@@ -179,13 +180,21 @@ export function SignalEditor({ onClose }: { onClose: () => void }) {
                       <option value="numeric">numeric</option>
                     </select>
                   </td>
-                  <td style={{ textAlign: 'center' }}>
-                    <input
-                      type="checkbox"
-                      checked={s.guessed}
-                      title="Unchecked = unmapped (won't fabricate a value)"
-                      onChange={(e) => updateSignal(i, { guessed: e.target.checked })}
-                    />
+                  <td>
+                    <select
+                      value={s.category}
+                      title="unmapped never shows a number"
+                      onChange={(e) =>
+                        updateSignal(i, {
+                          category: e.target.value as SignalCategory,
+                        })
+                      }
+                    >
+                      <option value="unmapped">unmapped</option>
+                      <option value="counter">counter</option>
+                      <option value="candidate">candidate</option>
+                      <option value="named">named</option>
+                    </select>
                   </td>
                   <td>
                     <button

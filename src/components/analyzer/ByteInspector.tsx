@@ -41,7 +41,7 @@ export function ByteInspector({ id }: { id: number }) {
       unit,
       min: preview ? Math.floor(preview.minV) : 0,
       max: preview ? Math.ceil(preview.maxV) || 1 : 1,
-      guessed: true,
+      category: 'candidate',
       display: safeLen >= 2 ? 'radial' : 'bar',
     }
     addSignal(def)
