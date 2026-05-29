@@ -8,6 +8,12 @@ import type {
 } from './types'
 import { DEFAULT_SIGNALS } from './signals'
 import { buildSeries } from './lib/decode'
+import {
+  classifyLog,
+  deriveEngineOff,
+  type EngineOffEvidence,
+  type IdClassification,
+} from './lib/classify'
 
 export type View = 'dashboard' | 'analyzer'
 export type Status = 'idle' | 'parsing' | 'ready' | 'error'
@@ -22,6 +28,9 @@ interface Store {
   // data
   log: ParsedLog | null
   stats: IdStats[]
+  classification: Map<number, IdClassification>
+  engineOff: EngineOffEvidence | null
+  bannerDismissed: boolean
   fileName: string | null
   status: Status
   progress: Progress
@@ -45,6 +54,7 @@ interface Store {
   parseFile: (file: File) => void
   loadSample: () => void
   reset: () => void
+  dismissBanner: () => void
 
   updateSignal: (index: number, patch: Partial<SignalDef>) => void
   addSignal: (def: SignalDef) => void
@@ -69,6 +79,9 @@ function rebuildAllSeries(log: ParsedLog, signals: SignalDef[]): SignalSeries[] 
 export const useStore = create<Store>((set, get) => ({
   log: null,
   stats: [],
+  classification: new Map(),
+  engineOff: null,
+  bannerDismissed: false,
   fileName: null,
   status: 'idle',
   progress: { loaded: 0, total: 0, lines: 0 },
@@ -110,9 +123,15 @@ export const useStore = create<Store>((set, get) => ({
         const { log, stats } = msg
         const signals = get().signals
         const series = rebuildAllSeries(log, signals)
+        const classification = classifyLog(log)
+        const hasNamed = signals.some((s) => s.category === 'named')
+        const engineOff = deriveEngineOff(classification, hasNamed)
         set({
           log,
           stats,
+          classification,
+          engineOff,
+          bannerDismissed: false,
           series,
           status: 'ready',
           cursorT: log.t0,
@@ -151,6 +170,9 @@ export const useStore = create<Store>((set, get) => ({
     set({
       log: null,
       stats: [],
+      classification: new Map(),
+      engineOff: null,
+      bannerDismissed: false,
       fileName: null,
       status: 'idle',
       error: null,
@@ -158,6 +180,8 @@ export const useStore = create<Store>((set, get) => ({
       playing: false,
       cursorT: 0,
     }),
+
+  dismissBanner: () => set({ bannerDismissed: true }),
 
   updateSignal: (index, patch) => {
     const signals = get().signals.slice()

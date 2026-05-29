@@ -2,7 +2,18 @@
 
 export type ByteOrder = 'big' | 'little'
 
-/** An editable, GUESSED signal mapping. There is no official JLR DBC. */
+/**
+ * How much we actually trust a mapping:
+ *  - 'counter'   verified sequence counter — a real, but non-physical, value
+ *                (proof the decoder works; never a sensor reading)
+ *  - 'candidate' a genuinely dynamic field worth investigating, meaning unknown
+ *  - 'named'     a confirmed physical signal (none ship by default — there is
+ *                no JLR DBC; you confirm these yourself)
+ *  - 'unmapped'  semantics unknown — the dashboard renders '—', never a number
+ */
+export type SignalCategory = 'counter' | 'candidate' | 'named' | 'unmapped'
+
+/** An editable signal mapping. There is no official JLR DBC. */
 export interface SignalDef {
   id: string // arbitration id, hex string uppercase, e.g. "293"
   name: string
@@ -14,10 +25,14 @@ export interface SignalDef {
   unit: string
   min: number // gauge floor
   max: number // gauge ceiling
-  /** false => treat as raw/unknown, render as "unmapped" rather than fabricating */
-  guessed: boolean
+  category: SignalCategory
   /** optional gauge style hint */
   display?: 'radial' | 'bar' | 'numeric'
+}
+
+/** Whether a signal should produce a numeric value at all. */
+export function isDecodable(cat: SignalCategory): boolean {
+  return cat !== 'unmapped'
 }
 
 /**

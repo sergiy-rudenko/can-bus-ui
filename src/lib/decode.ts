@@ -92,7 +92,7 @@ export function buildRawSeries(
     unit: '',
     min: 0,
     max: 0,
-    guessed: true,
+    category: 'candidate',
   }
   return buildSeries(log, def)
 }
