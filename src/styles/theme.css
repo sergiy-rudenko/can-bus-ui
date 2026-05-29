@@ -1,0 +1,215 @@
+/* ============================================================
+   LR4 CAN Bus Reader — cockpit theme
+   Near-black background, single amber instrument-glow accent,
+   monospace for data, Chakra Petch display for headings.
+   ============================================================ */
+
+:root {
+  /* base surfaces */
+  --bg: #0a0b0d;
+  --bg-grain: #0d0f12;
+  --panel: #121519;
+  --panel-2: #171b21;
+  --panel-raised: #1d222a;
+  --line: #262c35;
+  --line-soft: #1b2027;
+
+  /* text */
+  --text: #e6e9ee;
+  --text-dim: #9aa3af;
+  --text-faint: #5d6671;
+
+  /* the one accent: amber instrument glow */
+  --accent: #ff9f1c;
+  --accent-bright: #ffb84d;
+  --accent-deep: #c2700a;
+  --accent-glow: rgba(255, 159, 28, 0.35);
+  --accent-glow-soft: rgba(255, 159, 28, 0.12);
+
+  /* secondary signal colors (kept cool so amber stays the star) */
+  --cool: #41c7e0;
+  --redline: #ff4d4d;
+  --green: #5ad17a;
+
+  /* fonts */
+  --font-display: 'Chakra Petch', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background:
+    radial-gradient(1200px 700px at 70% -10%, rgba(255, 159, 28, 0.05), transparent 60%),
+    radial-gradient(900px 600px at 10% 110%, rgba(65, 199, 224, 0.04), transparent 55%),
+    var(--bg);
+  /* subtle carbon grain */
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+
+body::before {
+  /* fine grain texture overlay */
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin: 0;
+}
+
+code,
+.mono,
+.hex {
+  font-family: var(--font-mono);
+}
+
+button {
+  font-family: var(--font-display);
+  cursor: pointer;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-deep);
+}
+
+/* ---- shared utility classes ---- */
+
+.btn {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 7px 14px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  transition: border-color 0.15s, background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.btn:hover {
+  border-color: var(--accent-deep);
+  color: var(--accent-bright);
+}
+.btn.primary {
+  background: linear-gradient(180deg, var(--accent), var(--accent-deep));
+  color: #1a1205;
+  border-color: var(--accent-bright);
+  font-weight: 600;
+  box-shadow: 0 0 18px var(--accent-glow);
+}
+.btn.primary:hover {
+  color: #1a1205;
+  filter: brightness(1.08);
+}
+.btn.active {
+  border-color: var(--accent);
+  color: var(--accent-bright);
+  box-shadow: inset 0 0 12px var(--accent-glow-soft);
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.panel {
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--accent-deep);
+  color: var(--accent-bright);
+  background: var(--accent-glow-soft);
+}
+.badge.muted {
+  border-color: var(--line);
+  color: var(--text-faint);
+  background: transparent;
+}
+
+.label {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+input[type='text'],
+input[type='number'],
+select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+input:focus,
+select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-glow-soft);
+}
+
+/* staggered fade-in */
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.rise {
+  animation: riseIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
