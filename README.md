@@ -71,13 +71,28 @@ npm run build    # static output in dist/ — deploy anywhere
 npm run preview  # preview the production build
 ```
 
-## Log format
+## Log formats
+
+Two formats are auto-detected from the first line:
+
+**candump:**
 
 ```
 (1780018222.266462) can0 3B9#6E3885C869148000
 ```
 
 `(epoch.microseconds) interface  ID(hex)#data(hex, up to 8 bytes)`
+
+**CSV** (e.g. JLR gear-knob capture tools):
+
+```
+Time Stamp,ID,Extended,Dir,Bus,LEN,D1,D2,D3,D4,D5,D6,D7,D8
+2105217,0000002C,false,Rx,0,8,1E,00,2F,52,30,9B,00,80
+```
+
+CAN IDs are normalized from any form (`0000002C`, `0x02C`, `2C`, `0.00E+00` →
+`02C` / `0E0`), and byte cells are normalized/zero-padded (`8` → `08`). The
+spreadsheet quirk where Excel turns `000000E0` into `0.00E+00` is handled.
 
 Files up to ~450k lines / ~25 MB are parsed in a **Web Worker** using columnar
 typed arrays, so the UI never blocks; a progress bar shows parse status. Charts
@@ -131,6 +146,35 @@ There's no DBC, so you decode by **correlation**, not guessing:
 5. **Cross-check.** A real signal correlates with the action _every_ time and
    sits in a sane range. If it only "looks right" once, it's probably a counter
    or coincidence — leave it `unmapped`.
+
+## JLR gear-knob decoding (Gen1 / Gen2)
+
+The **JLR Gear** view decodes Jaguar/Land Rover rotary gear-knob messages from
+uploaded logs. **Read-only** — it interprets captured bytes and never transmits,
+sends, or writes to any bus. Decoders live in
+[`src/lib/jlrDecoders.ts`](src/lib/jlrDecoders.ts) (pure, tested).
+
+| ID | Gen | Decoded | Gear source |
+| --- | --- | --- | --- |
+| `02C` | Gen2 | gear, D4 mode, D5 counter, D6 checksum, D7 bitmask, D8 park flag | **D7** bitmask (authoritative) |
+| `0E0` | Gen2 | status mode (D4), counter (D5), checksum (D8) — **candidate** | — |
+| `312` | Gen1 | gear, D4 raw, D8 counter | **D4 high nibble** (`D4 >> 4`) |
+| `3F3` | Gen1 | gear, D7 bitmask, D8 park flag, D3/D4 counters | **D7** bitmask |
+| `2A0` `422` `299` | Gen1/X | labelled candidates only — raw bytes, not decoded | — |
+
+Gear bitmask (D7 on `02C`/`3F3`): `00`=Park `01`=Reverse `02`=Neutral `04`=Drive
+`08`=Sport. D4 alone can't tell Drive from Sport (both use `44`) — **D7 decides**.
+
+The view shows the last detected gear, per-ID counts, unique gears, a
+**gear-change timeline** (transitions only, not repeated frames), group filters
+(Gen2 / Gen1 / other), and a decoded frame stream. Gear badges also appear in the
+Analyzer's frame stream.
+
+Run the decoder tests against the confirmed sample payloads:
+
+```bash
+npm run test:jlr     # 57 assertions over normalize + Gen1/Gen2 decoders
+```
 
 ## Tech
 
