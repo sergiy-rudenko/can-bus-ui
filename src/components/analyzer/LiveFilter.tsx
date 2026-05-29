@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../../store'
 import { idToHex } from '../../types'
+import { decodeFrame } from '../../lib/jlrAnalysis'
+import { GearBadge } from '../jlr/GearBadge'
 
 const WINDOW = 250
 
@@ -100,13 +102,21 @@ export function LiveFilter({
           <span className="lf-id">id</span>
           <span className="lf-data">data</span>
         </div>
-        {frames.map((f) => (
-          <div key={f.i} className="lf-row">
-            <span className="lf-t">{(f.t - log.t0).toFixed(3)}</span>
-            <span className="lf-id inv-id">{idToHex(f.id)}</span>
-            <span className="lf-data">{f.hex || '—'}</span>
-          </div>
-        ))}
+        {frames.map((f) => {
+          const jlr = decodeFrame(log, f.i)
+          return (
+            <div key={f.i} className="lf-row">
+              <span className="lf-t">{(f.t - log.t0).toFixed(3)}</span>
+              <span className="lf-id inv-id">{idToHex(f.id)}</span>
+              <span className="lf-data">
+                {jlr?.gear && jlr.gear !== 'Unknown' && (
+                  <GearBadge gear={jlr.gear} size="sm" />
+                )}{' '}
+                {f.hex || '—'}
+              </span>
+            </div>
+          )
+        })}
         {frames.length === 0 && <div className="dash-empty">No matching frames.</div>}
       </div>
     </div>

@@ -15,7 +15,7 @@ import {
   type IdClassification,
 } from './lib/classify'
 
-export type View = 'dashboard' | 'analyzer'
+export type View = 'dashboard' | 'analyzer' | 'jlr'
 export type Status = 'idle' | 'parsing' | 'ready' | 'error'
 
 interface Progress {

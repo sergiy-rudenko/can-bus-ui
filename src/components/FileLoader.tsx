@@ -48,8 +48,9 @@ export function FileLoader() {
         </div>
         <h2 className="loader-title">Load a candump log</h2>
         <p className="loader-desc">
-          Drag &amp; drop a <code>.log</code> file, or pick one. Everything is parsed
-          in your browser — nothing is uploaded anywhere.
+          Drag &amp; drop a <code>.log</code> (candump) or <code>.csv</code> file, or
+          pick one. Everything is parsed in your browser — read-only, nothing is
+          uploaded or transmitted anywhere.
         </p>
 
         {!parsing ? (
@@ -63,7 +64,7 @@ export function FileLoader() {
             <input
               ref={inputRef}
               type="file"
-              accept=".log,.txt,text/plain"
+              accept=".log,.txt,.csv,text/plain,text/csv"
               hidden
               onChange={(e) => onFiles(e.target.files)}
             />

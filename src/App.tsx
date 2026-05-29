@@ -4,6 +4,7 @@ import { TopNav } from './components/TopNav'
 import { FileLoader } from './components/FileLoader'
 import { Dashboard } from './components/dashboard/Dashboard'
 import { Analyzer } from './components/analyzer/Analyzer'
+import { JlrView } from './components/jlr/JlrView'
 
 export default function App() {
   useReplayLoop()
@@ -20,8 +21,10 @@ export default function App() {
           <FileLoader />
         ) : view === 'dashboard' ? (
           <Dashboard />
-        ) : (
+        ) : view === 'analyzer' ? (
           <Analyzer />
+        ) : (
+          <JlrView />
         )}
       </main>
     </div>

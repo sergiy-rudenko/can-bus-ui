@@ -36,6 +36,12 @@ export function TopNav() {
           >
             Analyzer
           </button>
+          <button
+            className={`btn ${view === 'jlr' ? 'active' : ''}`}
+            onClick={() => setView('jlr')}
+          >
+            JLR Gear
+          </button>
         </nav>
       )}
 
