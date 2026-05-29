@@ -1,8 +1,10 @@
 /// <reference lib="webworker" />
-// Streaming candump parser. Runs off the main thread.
+// Streaming log parser. Runs off the main thread. READ-ONLY: parses uploaded
+// files only; never transmits anything.
 //
-// Line format: (1780018222.266462) can0 3B9#6E3885C869148000
-//              (epoch.micros)      iface ID(hex)#data(hex <=8 bytes)
+// Supports two formats, auto-detected from the first non-empty line:
+//   1. candump:  (1780018222.266462) can0 3B9#6E3885C869148000
+//   2. CSV:      Time Stamp,ID,Extended,Dir,Bus,LEN,D1,D2,...,D8  (header row)
 //
 // Output is columnar typed arrays (transferable) plus per-ID stats.
 
@@ -12,6 +14,7 @@ import type {
   ParsedLog,
   WorkerOut,
 } from '../types'
+import { normalizeCanId, normalizeHexByte } from '../lib/jlrDecoders'
 
 // ---- growable typed-array buffers ----------------------------------------
 
@@ -31,18 +34,18 @@ class GrowF64 {
   }
 }
 
-class GrowU16 {
-  buf = new Uint16Array(1 << 16)
+class GrowU32 {
+  buf = new Uint32Array(1 << 16)
   n = 0
   push(v: number) {
     if (this.n === this.buf.length) {
-      const next = new Uint16Array(this.buf.length * 2)
+      const next = new Uint32Array(this.buf.length * 2)
       next.set(this.buf)
       this.buf = next
     }
     this.buf[this.n++] = v
   }
-  trimmed(): Uint16Array {
+  trimmed(): Uint32Array {
     return this.buf.slice(0, this.n)
   }
 }
@@ -118,9 +121,50 @@ self.onmessage = async (e: MessageEvent<ParseRequest>) => {
   }
 }
 
+interface CsvCols {
+  idCol: number
+  timeCol: number
+  lenCol: number
+  dCols: number[] // 8 entries, -1 if absent
+}
+
+function looksLikeCsvHeader(cells: string[]): boolean {
+  return cells.some((c) =>
+    /^(id|time.*|stamp|d[1-8]|len|extended|dir|bus)$/i.test(c.trim()),
+  )
+}
+
+function parseCsvHeader(cells: string[]): CsvCols {
+  const find = (re: RegExp) => cells.findIndex((c) => re.test(c.trim()))
+  const idCol = find(/^id$/i)
+  const timeCol = find(/time|stamp/i)
+  const lenCol = find(/^len$/i)
+  const dCols: number[] = []
+  for (let d = 1; d <= 8; d++) dCols.push(find(new RegExp(`^d${d}$`, 'i')))
+  if (dCols[0] < 0) {
+    // no D-columns by name: assume they follow LEN (or the documented layout)
+    const start = lenCol >= 0 ? lenCol + 1 : 6
+    for (let b = 0; b < 8; b++) dCols[b] = start + b
+  }
+  return {
+    idCol: idCol >= 0 ? idCol : 1,
+    timeCol,
+    lenCol,
+    dCols,
+  }
+}
+
+// the documented CSV layout when there is no header row
+const DEFAULT_CSV_COLS: CsvCols = {
+  idCol: 1,
+  timeCol: 0,
+  lenCol: 5,
+  dCols: [6, 7, 8, 9, 10, 11, 12, 13],
+}
+
 async function parse(file: File) {
   const tArr = new GrowF64()
-  const idArr = new GrowU16()
+  const idArr = new GrowU32()
   const lenArr = new GrowU8(1 << 16)
   const dataArr = new GrowU8(1 << 21)
   const statsMap = new Map<number, RunningStats>()
@@ -137,6 +181,11 @@ async function parse(file: File) {
 
   // scratch payload, reused per line
   const payload = new Uint8Array(8)
+
+  // format auto-detection state
+  let format: 'unknown' | 'candump' | 'csv' = 'unknown'
+  let csvCols: CsvCols = DEFAULT_CSV_COLS
+  let frameIdx = 0 // fallback timestamp when a CSV has no time column
 
   while (true) {
     const { done, value } = await reader.read()
@@ -169,24 +218,8 @@ async function parse(file: File) {
     if (!consume(carry)) malformed++
   }
 
-  function consume(line: string): boolean {
-    if (line.length < 5) return false
-    const m = LINE_RE.exec(line)
-    if (!m) return false
-    const t = parseFloat(m[1])
-    const id = parseInt(m[2], 16)
-    if (!Number.isFinite(t) || !Number.isFinite(id)) return false
-
-    const hex = m[3]
-    const nbytes = Math.min(8, hex.length >> 1)
-    payload.fill(0)
-    for (let b = 0; b < nbytes; b++) {
-      const hi = HEX[hex.charCodeAt(b * 2)]
-      const lo = HEX[hex.charCodeAt(b * 2 + 1)]
-      if (hi < 0 || lo < 0) return false
-      payload[b] = (hi << 4) | lo
-    }
-
+  // commit one frame: `payload` holds the bytes, `nbytes` how many are real
+  function record(t: number, id: number, nbytes: number) {
     tArr.push(t)
     idArr.push(id)
     lenArr.pushByte(nbytes)
@@ -211,6 +244,82 @@ async function parse(file: File) {
       if (prev !== null && prev !== val) s.byteChanges[b]++
       s.lastBytes[b] = val
     }
+  }
+
+  // dispatch a raw line; returns false only for malformed *data* rows
+  function consume(line: string): boolean {
+    const trimmed = line.trim()
+    if (trimmed === '') return true // blank line, not an error
+
+    if (format === 'unknown') {
+      if (trimmed.startsWith('(')) {
+        format = 'candump'
+      } else if (line.includes(',')) {
+        format = 'csv'
+        const cells = line.split(',')
+        if (looksLikeCsvHeader(cells)) {
+          csvCols = parseCsvHeader(cells)
+          return true // header row consumed, not data
+        }
+        csvCols = DEFAULT_CSV_COLS // headerless CSV → parse this line as data
+      } else {
+        format = 'candump' // best-effort
+      }
+    }
+
+    return format === 'csv' ? consumeCsv(line) : consumeCandump(line)
+  }
+
+  function consumeCandump(line: string): boolean {
+    if (line.length < 5) return false
+    const m = LINE_RE.exec(line)
+    if (!m) return false
+    const t = parseFloat(m[1])
+    const id = parseInt(m[2], 16)
+    if (!Number.isFinite(t) || !Number.isFinite(id)) return false
+
+    const hex = m[3]
+    const nbytes = Math.min(8, hex.length >> 1)
+    payload.fill(0)
+    for (let b = 0; b < nbytes; b++) {
+      const hi = HEX[hex.charCodeAt(b * 2)]
+      const lo = HEX[hex.charCodeAt(b * 2 + 1)]
+      if (hi < 0 || lo < 0) return false
+      payload[b] = (hi << 4) | lo
+    }
+    record(t, id, nbytes)
+    return true
+  }
+
+  function consumeCsv(line: string): boolean {
+    const cells = line.split(',')
+    const idNorm = normalizeCanId(cells[csvCols.idCol] ?? '')
+    if (idNorm === '') return false
+    const id = parseInt(idNorm, 16)
+    if (!Number.isFinite(id)) return false
+
+    // timestamp: Time Stamp looks like microseconds → seconds for sane playback
+    let t = frameIdx
+    if (csvCols.timeCol >= 0) {
+      const tr = parseFloat(cells[csvCols.timeCol])
+      if (Number.isFinite(tr)) t = tr / 1e6
+    }
+    frameIdx++
+
+    payload.fill(0)
+    let nbytes = 0
+    for (let b = 0; b < 8; b++) {
+      const dc = csvCols.dCols[b]
+      const raw = dc >= 0 ? cells[dc] : undefined
+      if (raw === undefined || String(raw).trim() === '') continue
+      payload[b] = parseInt(normalizeHexByte(raw), 16) & 0xff
+      nbytes = b + 1
+    }
+    if (csvCols.lenCol >= 0) {
+      const L = parseInt(cells[csvCols.lenCol], 10)
+      if (Number.isFinite(L)) nbytes = Math.max(nbytes, Math.min(8, Math.max(0, L)))
+    }
+    record(t, id, nbytes)
     return true
   }
 

@@ -39,13 +39,13 @@ export function isDecodable(cat: SignalCategory): boolean {
  * Columnar parsed log. Built in the worker and transferred to the main thread.
  * Layout:
  *  - t:      Float64Array[n]      epoch seconds (already relative-friendly)
- *  - ids:    Uint16Array[n]       arbitration id (0..0x7FF)
+ *  - ids:    Uint32Array[n]       arbitration id (11-bit or 29-bit extended)
  *  - len:    Uint8Array[n]        payload length 0..8
  *  - data:   Uint8Array[n*8]      8 bytes per frame, zero-padded
  */
 export interface ParsedLog {
   t: Float64Array
-  ids: Uint16Array
+  ids: Uint32Array
   len: Uint8Array
   data: Uint8Array
   count: number
